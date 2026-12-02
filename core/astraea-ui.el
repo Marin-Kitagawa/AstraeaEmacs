@@ -168,8 +168,32 @@ Non-file buffers (dired, help, …) still use the same window."
         treemacs-is-never-other-window t))
 (elpaca treemacs-evil)
 (elpaca treemacs-projectile)
+;; Load the icons when Dired is actually used instead of at startup.
 (elpaca treemacs-icons-dired
-  (treemacs-icons-dired-mode))
+  (add-hook 'dired-mode-hook #'treemacs-icons-dired-mode))
+
+;; ── Popup management (toggleterm/floating-window equivalent) ────────────
+(elpaca (popper :depth nil)             ; full clone: see +tools/git note
+  (setq popper-reference-buffers
+        '("\\*Messages\\*"
+          "\\*Warnings\\*"
+          "\\*Compil\\*"
+          "\\*Async Shell Command\\*"
+          "\\*Flymake diagnostics.*\\*"
+          "\\*eldoc.*\\*"
+          help-mode
+          helpful-mode
+          occur-mode
+          grep-mode
+          xref--xref-buffer-mode))
+  ;; Enable the modes at idle: popups cannot appear before the first
+  ;; frame, and loading popper eagerly costs startup time for nothing.
+  (run-with-idle-timer 1 nil
+                       (lambda ()
+                         (require 'popper nil t)
+                         (when (fboundp 'popper-mode) (popper-mode 1))
+                         (when (fboundp 'popper-echo-mode)
+                           (popper-echo-mode 1)))))
 
 ;; ── Themes: beautiful, feminine, cute — no doom, ever ────────────────
 (elpaca catppuccin-theme)             ; pastel mocha/frappé (theme: catppuccin)
@@ -205,9 +229,78 @@ Derives colors from the `default' face so any theme stays consistent."
                         :box `(:line-width 3 :color ,bg :style nil))
     (set-face-attribute 'tab-line nil :background bg :foreground fg)))
 
+;; ── glass pass: layered, frosted panels from the theme's own colors ─────
+(defun astraea--mix (a b amount)
+  "Mix color A toward color B by AMOUNT (0 means A, 1 means B)."
+  (let ((ca (color-values a))
+        (cb (color-values b))
+        (f (- 1.0 amount)))
+    (color-rgb-to-hex
+     (/ (+ (* (nth 0 ca) f) (* (nth 0 cb) amount)) 65535.0)
+     (/ (+ (* (nth 1 ca) f) (* (nth 1 cb) amount)) 65535.0)
+     (/ (+ (* (nth 2 ca) f) (* (nth 2 cb) amount)) 65535.0)
+     2)))
+
+(defun astraea/ui//glass-faces ()
+  "Give the frame a subtle frosted-glass depth using only theme colors.
+Emacs cannot do per-pixel transparency on Windows, so instead of real
+translucency this layers softly tinted panels, seams and highlights on
+top of the background: the effect reads as glass without hurting text
+contrast or the theme's identity."
+  (when astraea-glass-enabled
+    (let* ((dark (eq (frame-parameter nil 'background-mode) 'dark))
+           (bg (face-attribute 'default :background nil 'default))
+           (fg (face-attribute 'default :foreground nil 'default))
+           (toward (if dark "#ffffff" "#000000"))
+           (veil (lambda (n) (astraea--mix bg toward n))))
+      (set-face-attribute 'fringe nil
+                          :background bg :foreground (funcall veil 0.22))
+      (set-face-attribute 'vertical-border nil :foreground (funcall veil 0.12))
+      (set-face-attribute 'window-divider nil :foreground (funcall veil 0.14))
+      (set-face-attribute 'window-divider-first-pixel nil :foreground bg)
+      (set-face-attribute 'window-divider-last-pixel nil :foreground bg)
+      (set-face-attribute 'mode-line nil
+                          :background (funcall veil 0.10) :foreground fg
+                          :box nil :height 1.05)
+      (set-face-attribute 'mode-line-inactive nil
+                          :background (funcall veil 0.05)
+                          :foreground (astraea--mix fg bg 0.45)
+                          :box nil :height 1.0)
+      (set-face-attribute 'header-line nil
+                          :background bg :foreground (funcall veil 0.5) :box nil)
+      (set-face-attribute 'tab-line nil :background bg)
+      (set-face-attribute 'tab-bar nil :background bg)
+      (set-face-attribute 'tab-bar-tab nil
+                          :background (funcall veil 0.10) :foreground fg :box nil)
+      (set-face-attribute 'tab-bar-tab-inactive nil
+                          :background bg
+                          :foreground (astraea--mix fg bg 0.45) :box nil)
+      (set-face-attribute 'hl-line nil
+                          :background (funcall veil 0.07) :extend t)
+      (set-face-attribute 'line-number nil
+                          :background bg :foreground (astraea--mix fg bg 0.55))
+      (set-face-attribute 'line-number-current-line nil
+                          :background (funcall veil 0.07)
+                          :foreground (astraea--mix fg bg 0.3) :weight 'bold)
+      (set-face-attribute 'show-paren-match nil
+                          :background (funcall veil 0.16) :foreground fg)
+      (set-face-attribute 'secondary-selection nil
+                          :background (funcall veil 0.10))
+      (set-face-attribute 'isearch nil
+                          :background (funcall veil 0.28) :foreground fg)
+      (set-face-attribute 'lazy-highlight nil :background (funcall veil 0.18))
+      (set-face-attribute 'match nil :background (funcall veil 0.22))
+      (set-face-attribute 'shadow nil :foreground (astraea--mix fg bg 0.45))
+      (when (facep 'spacious-padding-frame-line-face)
+        (set-face-attribute 'spacious-padding-frame-line-face nil
+                            :background (funcall veil 0.04))))))
+
+
 ;; restyle automatically whenever a theme is (re)loaded
 (advice-add 'load-theme :after
-            (lambda (&rest _) (astraea/ui//apply-tab-bar-faces)))
+            (lambda (&rest _)
+              (astraea/ui//apply-tab-bar-faces)
+              (ignore-errors (astraea/ui//glass-faces))))
 
 (defun astraea/ui//finish ()
   "Final UI pass, after all packages are loaded."
@@ -215,7 +308,8 @@ Derives colors from the `default' face so any theme stays consistent."
   (when (fboundp 'astraea//bind-core-keys)
     (astraea//bind-core-keys)
     (astraea/layers--run-config))
-  (astraea/ui//apply-tab-bar-faces))
+  (astraea/ui//apply-tab-bar-faces)
+  (ignore-errors (astraea/ui//glass-faces)))
 
 ;; convenient tree toggle bound to leader
 (defun astraea/toggle-file-tree ()

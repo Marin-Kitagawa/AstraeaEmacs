@@ -49,6 +49,14 @@
 
 (setq uniquify-buffer-name-style 'forward)
 
+;; Built-in conveniences (no packages, negligible startup cost)
+(electric-pair-mode 1)                 ; auto-close brackets/quotes
+(repeat-mode 1)                        ; keep repeating motion/edit commands
+(when (fboundp 'global-completion-preview-mode)
+  (setq completion-preview-idle-delay 0.25
+        completion-preview-minimum-symbol-length 2)
+  (global-completion-preview-mode 1))  ; inline completion previews
+
 ;; Undo: persistent, granular, with vundo tree visualization
 (elpaca undo-fu
   (global-set-key [remap undo] #'undo-fu-only-undo)

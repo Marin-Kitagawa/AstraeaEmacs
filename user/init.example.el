@@ -18,6 +18,20 @@
       astraea-dashboard-enabled t
       astraea-startup-benchmark t)        ; print startup time when ready
 
+;; ── 2b. Languages ─────────────────────────────────────────────────────────
+;; Only these are queued at startup; every other registry language stays
+;; available — uncomment a symbol here or run M-x astraea/lang-enable.
+;; `all' enables all ~84 (slow: ~220 package orders).
+(setq astraea-lang-default-enabled
+      '(python typescript javascript json yaml toml markdown bash
+        c-c++ java go rust csharp html css))
+
+;; ── 2c. Glass and opacity ─────────────────────────────────────────────────
+;; Layered frosted panels over any theme; on Windows real whole-window
+;; opacity via the Win32 API (SPC T o cycles it).
+(setq astraea-glass-enabled t
+      astraea-frame-alpha 242)          ; 255 = opaque, 225 = quite glassy
+
 ;; ── 3. Leader key ─────────────────────────────────────────────────────────
 (setq astraea-leader-key "SPC"
       astraea-localleader-key ",")

@@ -41,6 +41,20 @@ loaded by `load-theme'.  Browse all with `ef-themes-select' or
 `load-theme' + TAB."
   :type 'symbol)
 
+(defcustom astraea-glass-enabled t
+  "Layering/frosted-glass face pass over the active theme.
+Emacs on Windows has no per-pixel alpha, so this uses tinted panels,
+seams and highlights instead of real translucency.  Set to nil for the
+theme's original flat faces."
+  :type 'boolean)
+
+(defcustom astraea-frame-alpha 242
+  "Default opacity for graphical frames, 0-255 on Windows.
+On Windows this is applied through the Win32 layered-window API
+\(Emacs' own `alpha' frame parameter is ignored there) and 255 means
+opaque.  On other systems it is used as a percentage."
+  :type 'integer)
+
 (defcustom astraea-dashboard-enabled t
   "Show an astronvim-style dashboard on startup."
   :type 'boolean)

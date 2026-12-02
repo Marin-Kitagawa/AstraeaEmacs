@@ -33,12 +33,16 @@
   (add-hook 'org-mode-hook #'valign-mode))
 
 ;; ── Literate notebooks (ob-ipython / scimax equivalent) ────────────────
-(elpaca jupyter
-  (org-babel-do-load-languages
-   'org-babel-load-languages
-   '((python . t) (jupyter . t) (emacs-lisp . t) (shell . t) (sql . t)))
-  (setq org-babel-default-header-args:jupyter-python
-        '((:session . "py") (:kernel . "python3") (:async . "yes"))))
+;; Declare the babel languages without loading every backend at startup.
+;; Org requires ob-LANG on demand the first time a block of that language
+;; is executed, so `jupyter' (and its zmq/websocket stack) no longer costs
+;; a second of boot time.  The package still needs an order so that it is
+;; installed and on `load-path' when that first block runs.
+(elpaca jupyter)
+(setq org-babel-load-languages
+      '((python . t) (jupyter . t) (emacs-lisp . t) (shell . t) (sql . t)))
+(setq org-babel-default-header-args:jupyter-python
+      '((:session . "py") (:kernel . "python3") (:async . "yes")))
 
 ;; ── Citations: citar (scimax bibliography stack) ───────────────────────
 (elpaca citar
@@ -59,16 +63,20 @@
         TeX-save-query nil))
 
 ;; ── Org roam (optional zettelkasten) ───────────────────────────────────
+;; The roam database and capture templates are only needed once you
+;; actually open roam.  Keep the directory variable eager (it is cheap) and
+;; load the rest on first use; the autoloaded commands still work.
 (elpaca org-roam
-  (setq org-roam-directory (expand-file-name "org/roam/" astraea-user-directory)
-        org-roam-completion-everywhere t
-        org-roam-capture-templates
-        '(("d" "default" plain
-           "%?"
-           :target (file+head "%<%Y%m%d%H%M%S>-${slug}.org" "#+title: ${title}\n")
-           :unnarrowed t)))
+  (setq org-roam-directory (expand-file-name "org/roam/" astraea-user-directory))
   (make-directory org-roam-directory t)
-  (org-roam-db-autosync-mode 1))
+  (with-eval-after-load 'org-roam
+    (setq org-roam-completion-everywhere t
+          org-roam-capture-templates
+          '(("d" "default" plain
+             "%?"
+             :target (file+head "%<%Y%m%d%H%M%S>-${slug}.org" "#+title: ${title}\n")
+             :unnarrowed t)))
+    (org-roam-db-autosync-mode 1)))
 
 ;; ── Export & publishing ────────────────────────────────────────────────
 (elpaca ox-pandoc)                    ; every output format pandoc supports

@@ -77,7 +77,12 @@ elpaca renamed repos/ to sources/.")
 ;; access violation under heavy parallel load.
 (when (eq system-type 'windows-nt)
   (elpaca-no-symlink-mode 1)
-  (setq elpaca-queue-limit 4))
+  (setq elpaca-queue-limit 4)
+  ;; Git for Windows leaves an empty worktree for `:depth treeless'
+  ;; clones in some cases, which makes elpaca fail with "Unable to find
+  ;; main elisp file".  Full clones are a little slower once but work.
+  (setq elpaca-order-defaults
+        (plist-put (copy-sequence elpaca-order-defaults) :depth nil)))
 (add-hook 'after-init-hook #'elpaca-process-queues)
 (elpaca `(,@elpaca-order))
 
@@ -149,6 +154,9 @@ elpaca renamed repos/ to sources/.")
   "Complete Astraea bootstrap. Call this at the END of your user init file."
   (interactive)
   (astraea/layers--enable-all)
+  (unless astraea--ci
+    (when (fboundp 'astraea/lang-enable-defaults)
+      (astraea/lang-enable-defaults)))
   (if astraea--ci
       (message "CI: astraea/init registered (package processing skipped)")
     (astraea//install-leader)
@@ -181,6 +189,10 @@ elpaca renamed repos/ to sources/.")
         (astraea/ui//finish)
       (error (message "Astraea: UI setup failed: %s"
                       (error-message-string err))))
+    ;; Grammars may only become visible after the user config has added
+    ;; `treesit-extra-load-path', so refresh the remaps one final time.
+    (when (fboundp 'astraea/treesit-sync-remaps)
+      (astraea/treesit-sync-remaps))
     (run-hooks 'astraea-after-init-hook)
     (when astraea-startup-benchmark
       (astraea/report-startup-time))

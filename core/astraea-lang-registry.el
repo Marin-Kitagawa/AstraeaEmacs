@@ -112,9 +112,10 @@ and formatter.  Derived from spacemacs +lang/* layers (all 84).")
 
 (defvar astraea--lang-enabled nil)
 
-(defun astraea/lang-enable (id)
+(defun astraea/lang-enable (id &optional quiet)
   "Enable language ID: install packages, wire treesit remap + LSP.
-Interactive with completion over `astraea-lang-registry'."
+Interactive with completion over `astraea-lang-registry'.  QUIET
+suppresses the confirmation message (used for bulk enabling)."
   (interactive
    (list (intern (completing-read
                   "Language: "
@@ -131,18 +132,18 @@ Interactive with completion over `astraea-lang-registry'."
         (eval `(elpaca ,pkg) t)))
     (when grammar
       (with-eval-after-load 'treesit
-        (add-to-list 'treesit-language-source-alist
-                     (cons grammar (list :source
-                                         (cdr (assq grammar astraea-treesit-grammar-urls))
-                                         :cc astraea-treesit-cc-program
-                                         :c++ astraea-treesit-cc-program)))))
+        (when-let* ((recipe (astraea--treesit-recipe grammar)))
+          (cl-pushnew recipe treesit-language-source-alist :test #'equal))))
     (when lsp
       (with-eval-after-load 'eglot
         (dolist (mode (plist-get spec :modes))
           (add-to-list 'eglot-server-programs (cons mode lsp)))))
     (cl-pushnew id astraea--lang-enabled)
-    (message "Astraea: language %s enabled%s" id
-             (if grammar " (treesit grammar available, M-x astraea/treesit-install-all)" ""))))
+    (when (fboundp 'astraea/treesit-sync-remaps)
+      (astraea/treesit-sync-remaps))
+    (unless quiet
+      (message "Astraea: language %s enabled%s" id
+               (if grammar " (treesit grammar available, M-x astraea/treesit-install-all)" "")))))
 
 (defun astraea/lang-enable-many (ids)
   "Enable several languages."
@@ -162,9 +163,15 @@ Interactive with completion over `astraea-lang-registry'."
     (rust . "https://github.com/tree-sitter/tree-sitter-rust")
     (go . "https://github.com/tree-sitter/tree-sitter-go")
     (javascript . "https://github.com/tree-sitter/tree-sitter-javascript")
-    (typescript . "https://github.com/tree-sitter/tree-sitter-typescript")
+    (jsdoc . "https://github.com/tree-sitter/tree-sitter-jsdoc")
+    (typescript . (:url "https://github.com/tree-sitter/tree-sitter-typescript"
+                        :source-dir "typescript/src"))
+    ;; the same repo holds the TSX grammar in a subdirectory
+    (tsx . (:url "https://github.com/tree-sitter/tree-sitter-typescript"
+                 :source-dir "tsx/src"))
     (c . "https://github.com/tree-sitter/tree-sitter-c")
     (cpp . "https://github.com/tree-sitter/tree-sitter-cpp")
+    (c-sharp . "https://github.com/tree-sitter/tree-sitter-c-sharp")
     (java . "https://github.com/tree-sitter/tree-sitter-java")
     (lua . "https://github.com/MunifTanjim/tree-sitter-lua")
     (zig . "https://github.com/maxxnino/tree-sitter-zig")
@@ -172,7 +179,7 @@ Interactive with completion over `astraea-lang-registry'."
     (html . "https://github.com/tree-sitter/tree-sitter-html")
     (css . "https://github.com/tree-sitter/tree-sitter-css")
     (json . "https://github.com/tree-sitter/tree-sitter-json")
-    (yaml . "https://github.com/ikatyang/tree-sitter-yaml")
+    (yaml . "https://github.com/tree-sitter-grammars/tree-sitter-yaml")
     (toml . "https://github.com/ikatyang/tree-sitter-toml")
     (markdown . "https://github.com/ikatyang/tree-sitter-markdown")
     (ruby . "https://github.com/tree-sitter/tree-sitter-ruby")
@@ -183,34 +190,52 @@ Interactive with completion over `astraea-lang-registry'."
     (clojure . "https://github.com/sogaiu/tree-sitter-clojure")
     (graphql . "https://github.com/bkegley/tree-sitter-graphql")
     (perl . "https://github.com/ganezdragon/tree-sitter-perl"))
-  "Grammar repos for `treesit-language-source-alist'.")
+  "Grammar repos for `treesit-language-source-alist'.
+Each value is either a URL string or a plist (:url URL :source-dir DIR).")
 
-(defun astraea/treesit-install-all ()
-  "Install every registered treesit grammar using the zig cc shim."
-  (interactive)
-  (dolist (lang (mapcar #'car astraea-treesit-grammar-urls))
-    (when-let* ((entry (assq lang treesit-language-source-alist)))
-      (ignore-errors (treesit-install-language-grammar lang))))
-  (message "Astraea: treesit grammars installed."))
+(defun astraea--treesit-recipe (lang)
+  "Return a `treesit-language-source-alist' entry for LANG.
+The entry uses the URL (and optional source subdirectory) from
+`astraea-treesit-grammar-urls' plus the zig cc shim as compiler."
+  (when-let* ((spec (cdr (assq lang astraea-treesit-grammar-urls))))
+    (let* ((url (if (stringp spec) spec (plist-get spec :url)))
+           (extra (unless (stringp spec)
+                    (cl-loop for (k v) on spec by #'cddr
+                             unless (eq k :url) append (list k v)))))
+      (append (list lang url) extra
+              (list :cc astraea-treesit-cc-program
+                    :c++ astraea-treesit-cc-program)))))
+
+;; `astraea/treesit-install-all' lives in astraea-ide.el: it installs every
+;; recipe above and then refreshes the major-mode remaps.
 
 ;; ── wire grammar sources with the zig cc shim ───────────────────────
+;; `treesit-language-source-alist' expects (LANG URL . KEYWORDS); the old
+;; `:source' keyword made every install fail with "wrong-type-argument
+;; stringp :source".
 (with-eval-after-load 'treesit
   (dolist (pair astraea-treesit-grammar-urls)
-    (let ((lang (car pair)) (url (cdr pair)))
-      (cl-pushnew (list lang :source url
-                        :cc astraea-treesit-cc-program
-                        :c++ astraea-treesit-cc-program)
-                  treesit-language-source-alist :test #'equal))))
+    (when-let* ((recipe (astraea--treesit-recipe (car pair))))
+      (cl-pushnew recipe treesit-language-source-alist :test #'equal))))
 
-;; ── enable default languages at boot ────────────────────────────────
-(dolist (id (if (eq astraea-lang-default-enabled 'all)
-                (mapcar #'car astraea-lang-registry)
-              astraea-lang-default-enabled))
-  (when (assq id astraea-lang-registry)
-    (condition-case err
-        (astraea/lang-enable id)
-      (error (message "Astraea: language %s failed to enable: %s"
-                      id (error-message-string err))))))
+;; ── default languages (run from `astraea/init') ─────────────────────
+;;
+;; The user config sets `astraea-lang-default-enabled' before calling
+;; `(astraea/init)', so only the selected languages are queued.  Running
+;; this from the registry itself would be too early to see that value.
+
+(defun astraea/lang-enable-defaults ()
+  "Enable the languages selected by `astraea-lang-default-enabled'.
+Called by `astraea/init' after the user config has been loaded."
+  (interactive)
+  (dolist (id (if (eq astraea-lang-default-enabled 'all)
+                  (mapcar #'car astraea-lang-registry)
+                astraea-lang-default-enabled))
+    (when (assq id astraea-lang-registry)
+      (condition-case err
+          (astraea/lang-enable id 'quiet)
+        (error (message "Astraea: language %s failed to enable: %s"
+                        id (error-message-string err)))))))
 
 (provide 'astraea-lang-registry)
 ;;; astraea-lang-registry.el ends here

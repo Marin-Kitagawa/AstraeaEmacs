@@ -160,6 +160,8 @@ message instead of aborting bootstrap."
    "w u" #'winner-undo
    "w U" #'winner-redo
    "w a" #'ace-window
+   "w p" #'popper-toggle
+   "w P" #'popper-cycle
    "w r" #'astraea/rotate-windows
    ;; notes & research extras
    "n j" #'org-journal-new-entry

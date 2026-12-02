@@ -98,6 +98,66 @@ Astraea treats startup time and idle memory as first-class features:
 * `M-x astraea/report-startup-time` and `M-x astraea/profile-startup`
   give measurable feedback.
 
+=== What actually costs time (measured)
+
+On a warm Windows start the remaining cost is dominated by features that
+must exist before the first frame, not by configuration:
+
+[cols="1,1,3"]
+|===
+| Stage | Warm cost | Why
+
+| package autoloads | ~0.5-1.2 s | one cache file per ordered package
+| startup dashboard | ~0.6 s | renders the dashboard and its icons
+| modal engine | ~0.4 s | evil keymaps must exist before any buffer
+| theme + glass pass | ~0.2 s | face recalculation
+|===
+
+Things that used to be paid at startup and now are lazy:
+
+* **Magit and its satellites** load on the first `magit-status`; the
+  previous eager `magit-todos`/`magit-version` cost seconds on Windows.
+* **Jupyter** is declared as an org-babel language and loaded the first time
+  a `jupyter` source block runs; `org-babel-do-load-languages` used to pull
+  in the whole zmq/websocket stack at boot.
+* **Yasnippet** attaches to prog/text/conf buffers instead of global mode.
+* **org-roam**, **treemacs-icons-dired** and **popper** are enabled on first
+  use (or at idle) rather than during startup.
+* **emojify** waits three idle seconds.
+
+== Tree-sitter grammars on Windows
+
+Emacs' built-in `treesit-install-language-grammar` assumes the C compiler
+emits `.o` files. The bundled `zig cc` shim emits `.obj`, so installation
+fails with "no input files". Use the generator instead:
+
+[source,powershell]
+----
+pwsh scripts/install-treesit-grammars.ps1                 # languages in use
+pwsh scripts/install-treesit-grammars.ps1 -All            # every recipe
+pwsh scripts/install-treesit-grammars.ps1 -Languages yaml,typescript
+----
+
+It reads the recipes from `astraea-lang-registry.el`, compiles each parser
+with the zig shim, and copies `libtree-sitter-LANG.dll` into
+`~/.astraea.d/tree-sitter/` (add that directory to
+`treesit-extra-load-path`). Remaps are refreshed by
+`M-x astraea/treesit-sync-remaps`, and the installer calls it for you.
+
+== Glass and transparency
+
+`astraea-glass-enabled` adds layered, frosted-looking panels (mode line,
+tab bar, header line, dividers, line numbers, highlight) derived from the
+active theme's own colors. It is not real transparency — Emacs cannot do
+per-pixel alpha — but it gives the frame depth without hurting contrast.
+
+For real whole-window opacity on Windows, Emacs' `alpha` frame parameter is
+ignored; Astraea calls the Win32 layered-window API instead
+(`bin/win32-alpha.ps1`). `SPC T o` cycles opacity, and
+`astraea-frame-alpha` sets the default (242/255 by default). On X11/pgtk
+the standard `alpha` parameter is used.
+
+
 """
 
 == Architecture
@@ -681,7 +741,7 @@ which-key-discoverable with live documentation.
 | evil (normal/insert/visual/motion) _or_ meow (normal/motion/keypad) _or_ hybrid — switched live
 
 | *programming*
-| treesit major modes auto-remapped at font-lock level 4: python, rust, zig, js/ts, json, yaml, toml, markdown, bash, html, css
+| treesit major modes auto-remapped at font-lock level 4, but only for grammars that are actually installed (python, js/ts/tsx, json, yaml, toml, bash, html, css, c/c++, java, c#, go, rust, ruby, lua, php, elixir, dockerfile, markdown).  `M-x astraea/treesit-install-all` builds the rest; files whose grammar is missing keep their classic mode instead of failing.
 
 | *org*
 | org-modern visuals, org-appear, valign tables, cdlatex in org buffers, jupyter babel with async sessions

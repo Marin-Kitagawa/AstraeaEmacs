@@ -5,9 +5,15 @@
 
 (when astraea-fun-enabled
   ;; ── emoji ──────────────────────────────────────────────────────────
-  (elpaca emojify
-    (unless noninteractive
-      (global-emojify-mode 1)))
+  (elpaca emojify)
+  ;; `global-emojify-mode' loads the whole emoji fontset; defer it to an
+  ;; idle moment so it never delays the first frame.
+  (unless noninteractive
+    (run-with-idle-timer 3 nil
+                         (lambda ()
+                           (require 'emojify nil t)
+                           (when (fboundp 'global-emojify-mode)
+                             (global-emojify-mode 1)))))
 
   ;; built-in emoji picker (Emacs 31): C-x 8 e e / s / r
   (with-eval-after-load 'astraea-keybinds
