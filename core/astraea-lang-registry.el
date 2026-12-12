@@ -139,8 +139,6 @@ suppresses the confirmation message (used for bulk enabling)."
         (dolist (mode (plist-get spec :modes))
           (add-to-list 'eglot-server-programs (cons mode lsp)))))
     (cl-pushnew id astraea--lang-enabled)
-    (when (fboundp 'astraea/treesit-sync-remaps)
-      (astraea/treesit-sync-remaps))
     (unless quiet
       (message "Astraea: language %s enabled%s" id
                (if grammar " (treesit grammar available, M-x astraea/treesit-install-all)" "")))))
@@ -218,24 +216,15 @@ The entry uses the URL (and optional source subdirectory) from
     (when-let* ((recipe (astraea--treesit-recipe (car pair))))
       (cl-pushnew recipe treesit-language-source-alist :test #'equal))))
 
-;; ── default languages (run from `astraea/init') ─────────────────────
-;;
-;; The user config sets `astraea-lang-default-enabled' before calling
-;; `(astraea/init)', so only the selected languages are queued.  Running
-;; this from the registry itself would be too early to see that value.
-
-(defun astraea/lang-enable-defaults ()
-  "Enable the languages selected by `astraea-lang-default-enabled'.
-Called by `astraea/init' after the user config has been loaded."
-  (interactive)
-  (dolist (id (if (eq astraea-lang-default-enabled 'all)
-                  (mapcar #'car astraea-lang-registry)
-                astraea-lang-default-enabled))
-    (when (assq id astraea-lang-registry)
-      (condition-case err
-          (astraea/lang-enable id 'quiet)
-        (error (message "Astraea: language %s failed to enable: %s"
-                        id (error-message-string err)))))))
+;; ── enable default languages at boot ────────────────────────────────
+(dolist (id (if (eq astraea-lang-default-enabled 'all)
+                (mapcar #'car astraea-lang-registry)
+              astraea-lang-default-enabled))
+  (when (assq id astraea-lang-registry)
+    (condition-case err
+        (astraea/lang-enable id)
+      (error (message "Astraea: language %s failed to enable: %s"
+                      id (error-message-string err))))))
 
 (provide 'astraea-lang-registry)
 ;;; astraea-lang-registry.el ends here

@@ -58,8 +58,7 @@
 
 ;; ── snippets (LuaSnip equivalent) ────────────────────────────────────────
 (elpaca yasnippet
-  (dolist (hook '(prog-mode-hook text-mode-hook conf-mode-hook))
-    (add-hook hook #'yas-minor-mode)))
+  (yas-global-mode 1))
 (elpaca yasnippet-snippets)         ; big snippet collection
 
 ;; ── terminal corfu fallback ─────────────────────────────────────────────

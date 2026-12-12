@@ -168,9 +168,8 @@ Non-file buffers (dired, help, …) still use the same window."
         treemacs-is-never-other-window t))
 (elpaca treemacs-evil)
 (elpaca treemacs-projectile)
-;; Load the icons when Dired is actually used instead of at startup.
 (elpaca treemacs-icons-dired
-  (add-hook 'dired-mode-hook #'treemacs-icons-dired-mode))
+  (treemacs-icons-dired-mode))
 
 ;; ── Popup management (toggleterm/floating-window equivalent) ────────────
 (elpaca (popper :depth nil)             ; full clone: see +tools/git note
@@ -186,14 +185,8 @@ Non-file buffers (dired, help, …) still use the same window."
           occur-mode
           grep-mode
           xref--xref-buffer-mode))
-  ;; Enable the modes at idle: popups cannot appear before the first
-  ;; frame, and loading popper eagerly costs startup time for nothing.
-  (run-with-idle-timer 1 nil
-                       (lambda ()
-                         (require 'popper nil t)
-                         (when (fboundp 'popper-mode) (popper-mode 1))
-                         (when (fboundp 'popper-echo-mode)
-                           (popper-echo-mode 1)))))
+  (popper-mode 1)
+  (popper-echo-mode 1))
 
 ;; ── Themes: beautiful, feminine, cute — no doom, ever ────────────────
 (elpaca catppuccin-theme)             ; pastel mocha/frappé (theme: catppuccin)

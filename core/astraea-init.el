@@ -154,9 +154,6 @@ elpaca renamed repos/ to sources/.")
   "Complete Astraea bootstrap. Call this at the END of your user init file."
   (interactive)
   (astraea/layers--enable-all)
-  (unless astraea--ci
-    (when (fboundp 'astraea/lang-enable-defaults)
-      (astraea/lang-enable-defaults)))
   (if astraea--ci
       (message "CI: astraea/init registered (package processing skipped)")
     (astraea//install-leader)
